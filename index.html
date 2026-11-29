@@ -265,6 +265,8 @@ input.title-input:hover { border-color: var(--line); }
 .chart { position: relative; width: 100%; min-height: 220px; }
 .str-card { margin-bottom: 14px; }
 .str-num { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 2px; }
+.str-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 6px; }
+.str-lbl { font-size: 13px; color: var(--ink-3); margin-top: 4px; line-height: 1.3; }
 .str-big { font-family: var(--font-display); font-size: 40px; font-weight: 900; line-height: 1; }
 .str-delta { font-family: var(--font-mono); font-size: 14px; color: var(--ink-2); }
 .str-delta.up { color: var(--accent-ink); }
@@ -1342,12 +1344,19 @@ input.title-input { font-size: 24px; }
   function strengthHtml() {
     const d = strengthData();
     if (!d) return `<div class="card str-card"><h2>Overall strength</h2><p class="sub" style="margin:4px 0 0">Log a few sessions with reps and your overall strength shows up here.</p></div>`;
-    const now = d.weeks[d.weeks.length - 1].pct, r = Math.round(now);
+    const W = d.weeks, cur = W[W.length - 1], prev = W.length > 1 ? W[W.length - 2] : null, md = { month: "short", day: "numeric" };
+    // vs. the week before: this week's level compared to that week's level, so it matches the line's direction
+    const wow = prev ? 100 * ((1 + cur.pct / 100) / (1 + prev.pct / 100) - 1) : null;
+    const normal = cur.wk === addDays(todayStr(), -parseDate(todayStr()).getDay()) && prev && prev.wk === addDays(cur.wk, -7);
+    const wowLbl = prev ? (normal ? "vs. last week" : `week of ${fmtDate(cur.wk, md)} vs. week of ${fmtDate(prev.wk, md)}`) : "";
     const stats = [d.top ? `Most improved: ${esc(exName(d.top.id))} +${Math.round((d.top.r - 1) * 100)}%` : "", `${d.prs} PR${d.prs === 1 ? "" : "s"} this month`].filter(Boolean).join(" · ");
-    const sub = "Your top sets this week vs. your first week, averaged over the exercises you did.";
+    const sub = "Your top sets each week compared to your first week, averaged over the exercises you did.";
     return `<div class="card str-card">
         <h2>Overall strength</h2>
-        <div class="str-num"><span class="str-big">${pctTxt(now)}</span><span class="str-delta">this week vs. week of ${esc(fmtDate(d.first, { month: "short", day: "numeric" }))}</span></div>
+        <div class="str-pair">
+          <div><div class="str-big" id="strStart">${pctTxt(cur.pct)}</div><div class="str-lbl">since week of ${esc(fmtDate(d.first, md))}</div></div>
+          ${prev ? `<div><div class="str-big" id="strWow">${pctTxt(wow)}</div><div class="str-lbl">${esc(wowLbl)}</div></div>` : ""}
+        </div>
         <p class="sub">${sub}</p>
         <div class="chart" id="strChart"></div>
         <p class="meta str-stats">${stats}</p>
@@ -1357,8 +1366,11 @@ input.title-input { font-size: 24px; }
   function drawStrength() {
     const el = $("#strChart"); if (!el || page !== "exercises") return;
     const d = strengthData(); if (!d) return;
-    const pts = d.weeks.map(w => ({ t: parseDate(w.wk).getTime(), y: w.pct,
-      tip: `<strong>Week of ${esc(fmtDate(w.wk, { month: "short", day: "numeric" }))}</strong>${w.n} exercise${w.n === 1 ? "" : "s"}<br>vs. first week <span class="v">${pctTxt(w.pct)}</span>` }));
+    const pts = d.weeks.map((w, i) => {
+      const pw = i ? d.weeks[i - 1] : null, ch = pw ? 100 * ((1 + w.pct / 100) / (1 + pw.pct / 100) - 1) : null;
+      return { t: parseDate(w.wk).getTime(), y: w.pct,
+        tip: `<strong>Week of ${esc(fmtDate(w.wk, { month: "short", day: "numeric" }))}</strong>${w.n} exercise${w.n === 1 ? "" : "s"}<br>vs. first week <span class="v">${pctTxt(w.pct)}</span>${pw ? `<br>vs. week before <span class="v">${pctTxt(ch)}</span>` : ""}` };
+    });
     drawLine(el, pts, { label: "Overall strength by week", fmt: pctTxt, tick: v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + "%", neg: true });
     if ("ResizeObserver" in window) {
       if (!strRo) strRo = new ResizeObserver(en => { const w = Math.round(en[0].contentRect.width); if (w !== strW) { strW = w; requestAnimationFrame(drawStrength); } });
