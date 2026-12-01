@@ -1744,6 +1744,7 @@ input.title-input { font-size: 24px; }
         <div class="chart-head">
           <h2 id="chartTitle"></h2>
           <div class="seg" role="group" aria-label="Which chart">
+            ${bw ? "" : `<button type="button" class="seg-btn" data-m="weight" aria-pressed="${chartMode === "weight"}">Top weight</button>`}
             <button type="button" class="seg-btn" data-m="top" aria-pressed="${chartMode === "top"}">Top set</button>
             <button type="button" class="seg-btn" data-m="total" aria-pressed="${chartMode === "total"}">Whole session</button>
           </div>
@@ -1759,7 +1760,11 @@ input.title-input { font-size: 24px; }
     const topOf = s => s.best;
     const tipTop = s => { const f = topOf(s); return `<strong>${esc(fmtDate(s.date))}</strong>${bw ? `Top set <span class="v">${f.r} reps</span>` : `Top set <span class="v">${fmtW(f.w)}×${f.r}</span><br>Volume <span class="v">${fmtInt(f.w * f.r)} lb</span>`}`; };
     const tipTotal = s => `<strong>${esc(fmtDate(s.date))}</strong>${s.sets.length} set${s.sets.length === 1 ? "" : "s"}<br>${bw ? `Total <span class="v">${s.reps} reps</span>` : `Volume <span class="v">${fmtInt(s.vol)} lb</span>`}`;
+    const tipWeight = s => `<strong>${esc(fmtDate(s.date))}</strong>Top weight <span class="v">${fmtW(s.best.w)} lb</span><br>Top set <span class="v">${fmtW(s.best.w)}×${s.best.r}</span>`;
     chartData = {
+      weight: bw ? null : { pts: ss.map(s => ({ t: parseDate(s.date).getTime(), y: s.best.w, tip: tipWeight(s) })),
+        title: "Top weight", sub: "Heaviest weight you lifted each session, in lb.",
+        o: { label: "Top weight over time for " + ex.name, fmt: v => fmtW(v) } },
       top: { pts: ss.map(s => ({ t: parseDate(s.date).getTime(), y: bw ? topOf(s).r : topOf(s).w * topOf(s).r, tip: tipTop(s) })),
         title: "Top set", sub: bw ? "Reps in your best set each session." : "Weight × reps of your heaviest set each session, in lb.",
         o: { label: "Top set " + (bw ? "reps" : "volume") + " over time for " + ex.name, fmt: v => fmtInt(v) } },
@@ -1773,12 +1778,14 @@ input.title-input { font-size: 24px; }
     if (readOnly) return "";
     return `<div style="margin-top:22px" id="delWrap"><button type="button" class="btn quiet-danger ex-del" data-id="${esc(id)}">${TRASH} Delete this exercise</button></div>`;
   }
-  let chartMode = store.get("chart", "top") === "total" ? "total" : "top";
+  const CHART_MODES = ["weight", "top", "total"];
+  let chartMode = CHART_MODES.includes(store.get("chart", "top")) ? store.get("chart", "top") : "top";
   function drawCharts() {
     if (!chartData || page !== "exercise") return;
-    const c = chartData[chartMode], el = $("#chart1"); if (!el) return;
+    const m = chartData[chartMode] ? chartMode : "top";   // bodyweight exercises have no Top weight
+    const c = chartData[m], el = $("#chart1"); if (!el) return;
     $("#chartTitle").textContent = c.title; $("#chartSub").textContent = c.sub;
-    $$(".seg-btn").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === chartMode)));
+    $$(".seg-btn").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === m)));
     drawLine(el, c.pts, c.o);
   }
   let ro = null, roW = 0, rafId = 0;
@@ -1806,7 +1813,7 @@ input.title-input { font-size: 24px; }
     const co = e.target.closest(".cal-open");
     if (co) { openLog(co.dataset.wid, co.dataset.date); return; }
     const sg = e.target.closest(".seg-btn");
-    if (sg) { chartMode = sg.dataset.m === "total" ? "total" : "top"; store.set("chart", chartMode); drawCharts(); return; }
+    if (sg) { chartMode = CHART_MODES.includes(sg.dataset.m) ? sg.dataset.m : "top"; store.set("chart", chartMode); drawCharts(); return; }
     const rg = e.target.closest(".rg-chip"), row = e.target.closest("tr.link");
     if (rg) { progRange = rg.dataset.r; store.set("range", progRange); renderExercise(); }
     else if (row) openLog(row.dataset.wid, row.dataset.date);
